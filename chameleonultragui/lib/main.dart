@@ -27,6 +27,7 @@ import 'package:chameleonultragui/gui/page/flashing.dart';
 import 'package:chameleonultragui/gui/page/read_card.dart';
 import 'package:chameleonultragui/gui/page/write_card.dart';
 import 'package:chameleonultragui/gui/page/pending_connection.dart';
+import 'package:chameleonultragui/gui/page/antigravity_bridge.dart';
 
 // Localizations
 import 'package:chameleonultragui/generated/i18n/app_localizations.dart';
@@ -245,7 +246,8 @@ class _MainPageState extends State<MainPage> {
         selectedIndex != 5 &&
         selectedIndex != 6 &&
         selectedIndex != 7 &&
-        selectedIndex != 8) {
+        selectedIndex != 8 &&
+        selectedIndex != 9) {
       // Offline pages remain available without a device.
       selectedIndex = 0;
     }
@@ -289,6 +291,9 @@ class _MainPageState extends State<MainPage> {
         page = const SettingsMainPage();
         break;
       case 8:
+        page = const AntigravityBridgePage();
+        break;
+      case 9:
         page = const DebugPage();
         break;
       default:
@@ -396,6 +401,10 @@ class _MainPageState extends State<MainPage> {
                                 icon: const Icon(Icons.settings),
                                 label: Text(
                                     AppLocalizations.of(context)!.settings),
+                              ),
+                              const NavigationRailDestination(
+                                icon: Icon(Icons.hub),
+                                label: Text('Antigravity'),
                               ),
                               if (appState.devMode)
                                 NavigationRailDestination(
