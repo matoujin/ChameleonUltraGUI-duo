@@ -1,0 +1,105 @@
+name: Duo iOS Build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'screenshots/**'
+  pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'screenshots/**'
+  workflow_dispatch:
+
+jobs:
+  flutter-analyze:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./chameleonultragui
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos --fatal-warnings
+
+  build-ios-duo:
+    needs: [flutter-analyze]
+    name: Build iOS Duo IPA
+    runs-on: xcode-27
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: ./chameleonultragui
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Install native tools
+        run: brew install automake libtool
+      - name: Select newest Xcode
+        run: |
+          TARGET="$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n1 || true)"
+          if [ -n "$TARGET" ]; then
+            echo "Selecting $TARGET"
+            sudo xcode-select -s "$TARGET/Contents/Developer"
+          fi
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphone || true
+      - run: flutter pub get
+      - name: Build unsigned iOS app
+        run: flutter build ios --release --no-codesign
+      - name: Patch Duo SDK & package IPA
+        run: |
+          rm -rf build/ios/ipa
+          mkdir -p build/ios/ipa/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ios/ipa/Payload/Runner.app
+          bash ../scripts/ios_patch_sdk_version.sh build/ios/ipa/Payload/Runner.app
+          find build/ios/ipa/Payload/Runner.app/Frameworks -type d -name "*.framework" \
+            -exec codesign --force --sign - --preserve-metadata=identifier,entitlements {} \;
+          codesign --force --sign - --preserve-metadata=identifier,entitlements build/ios/ipa/Payload/Runner.app/Runner || true
+          codesign --force --sign - --deep --preserve-metadata=identifier,entitlements build/ios/ipa/Payload/Runner.app || true
+          VERSION="$(awk '/^version:/ { print $2; exit }' pubspec.yaml | cut -d+ -f1)"
+          IPA_NAME="ChameleonUltraGUI_duo_${VERSION}_ios27.1.ipa"
+          (cd build/ios/ipa && zip -q -r "$IPA_NAME" Payload)
+          echo "IPA_NAME=$IPA_NAME" >> "$GITHUB_ENV"
+          echo "IPA_PATH=chameleonultragui/build/ios/ipa/$IPA_NAME" >> "$GITHUB_ENV"
+          ls -lh "build/ios/ipa/$IPA_NAME"
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: chameleon-duo-ios-ipa
+          path: ${{ env.IPA_PATH }}
+      - name: Publish duo-latest prerelease
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: .
+        run: |
+          set -euo pipefail
+          IPA="${IPA_PATH}"
+          INSTALL_URL="https://github.com/${{ github.repository }}/releases/download/duo-latest/${IPA_NAME}"
+          NOTES="Unsigned iOS IPA of Chameleon Ultra GUI for iPhone Duo / LiveContainer (with built-in Antigravity GitHub Bridge).
+
+          Direct install in LiveContainer:
+          ${INSTALL_URL}
+
+          Commit: ${{ github.sha }}"
+          if gh release view duo-latest >/dev/null 2>&1; then
+            gh release upload duo-latest "$IPA" --clobber
+            gh release edit duo-latest --prerelease --notes "$NOTES" || true
+          else
+            gh release create duo-latest "$IPA" \
+              --prerelease \
+              --title "Chameleon Ultra GUI Duo latest (unsigned iOS)" \
+              --notes "$NOTES"
+          fi
+          echo "Published: ${INSTALL_URL}"

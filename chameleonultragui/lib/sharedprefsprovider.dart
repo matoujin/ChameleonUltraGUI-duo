@@ -414,8 +414,9 @@ class SharedPreferencesProvider extends ChangeNotifier {
     _sharedPreferences = await SharedPreferences.getInstance();
   }
 
-  /// Sync state holds device secrets; it never leaves via settings export.
-  static bool _isSyncKey(String key) => key.startsWith('sync_');
+  /// Sync state and local Antigravity bridge secrets never leave via settings export.
+  static bool _isSyncKey(String key) =>
+      key.startsWith('sync_') || key.startsWith('agy_bridge_');
 
   ThemeMode getTheme() {
     final themeValue = _sharedPreferences.getInt('app_theme') ?? 0;
@@ -704,5 +705,22 @@ class SharedPreferencesProvider extends ChangeNotifier {
   void setAutoConnectFirstFoundDevice(bool value) {
     _sharedPreferences.setBool('auto_connect_first_found', value);
     onLocalChange?.call();
+  }
+
+  String getAntigravityBridgeRepo() {
+    return _sharedPreferences.getString('agy_bridge_repo') ??
+        'matoujin/duo-agent-bridge';
+  }
+
+  void setAntigravityBridgeRepo(String repo) {
+    _sharedPreferences.setString('agy_bridge_repo', repo);
+  }
+
+  String getAntigravityBridgeToken() {
+    return _sharedPreferences.getString('agy_bridge_token') ?? '';
+  }
+
+  void setAntigravityBridgeToken(String token) {
+    _sharedPreferences.setString('agy_bridge_token', token);
   }
 }
